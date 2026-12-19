@@ -30,11 +30,14 @@ services:
       MAX_VIDEO_SECONDS: "1200"
       PUBLIC_BASE_URL: http://host.docker.internal:8101
       VIDEO_JOBS_ROOT: /data/video-jobs
+      # Mounts the /video/jobs API (worker/video_jobs.py) on this image only.
+      VIDEO_JOBS: "1"
       JOBS_ROOT: /data/course-jobs
       # Render prefers HyperFrames' OWN browser cache and ignores the puppeteer cache the
       # image pins chrome-headless-shell into, so without this it downloads Chrome (~100 s)
-      # into the container layer on every fresh container. Point it at the pinned build.
-      HYPERFRAMES_BROWSER_PATH: /root/.cache/puppeteer/chrome-headless-shell/linux-148.0.7778.167/chrome-headless-shell-linux64/chrome-headless-shell
+      # into the container layer on every fresh container. Point it at the pinned build:
+      # the image links whichever build matches its architecture to this path.
+      HYPERFRAMES_BROWSER_PATH: /usr/local/bin/chrome-headless-shell
       HYPERFRAMES_FFMPEG_PATH: /usr/bin/ffmpeg
       # Low-memory detection reads host RAM, not the container limit; the Docker VM
       # here has 3.8 GB, so ask for the low-memory profile explicitly.

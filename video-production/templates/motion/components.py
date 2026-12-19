@@ -37,7 +37,9 @@ BRAND_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path
 class Tokens:
     """Brand tokens, loaded once and shared by every component."""
 
-    def __init__(self, brand_dir: str = BRAND_DIR):
+    def __init__(self, brand_dir: Optional[str] = None):
+        # An explicit directory wins; otherwise the job's VP_BRAND_DIR; otherwise GymRamp.
+        brand_dir = brand_dir or os.environ.get("VP_BRAND_DIR") or BRAND_DIR
         def load(name: str) -> Dict[str, Any]:
             with open(os.path.join(brand_dir, name), encoding="utf-8") as fh:
                 return json.load(fh)
@@ -46,6 +48,11 @@ class Tokens:
         self.type = load("typography.json")
         self.space = load("spacing.json")
         self.motion = load("motion.json")
+        self.identity = load("identity.json")
+
+    # -- identity ---------------------------------------------------------
+    @property
+    def brand_name(self) -> str: return self.identity["name"]
 
     # -- colour -----------------------------------------------------------
     @property
@@ -118,8 +125,9 @@ def _clip_open(clip_id: str, start: float, duration: float, z: int, extra_class:
 # ---------------------------------------------------------------- components ---
 
 def title_reveal(t: Tokens, clip_id: str, start: float, duration: float, *,
-                 title: str, subtitle: str = "", eyebrow: str = "GYMRAMP", z: int = 10) -> Clip:
+                 title: str, subtitle: str = "", eyebrow: Optional[str] = None, z: int = 10) -> Clip:
     """Opening identity: who made this and what it is. One entrance, then it holds."""
+    eyebrow = t.brand_name if eyebrow is None else eyebrow
     body = f"""
   <div class="tr-wrap">
     <div class="tr-eyebrow" id="{clip_id}-eyebrow">{esc(eyebrow)}</div>
@@ -359,7 +367,7 @@ def outro(t: Tokens, clip_id: str, start: float, duration: float, *,
     """Course identity and the next step. No sell, no music sting."""
     body = f"""
   <div class="ou-wrap">
-    <div class="ou-brand">GYMRAMP</div>
+    <div class="ou-brand">{esc(t.brand_name)}</div>
     <h2 class="ou-title" id="{clip_id}-title">{esc(title)}</h2>
     {'<p class="ou-msg">%s</p>' % esc(message) if message else ''}
     {'<div class="ou-code">%s</div>' % esc(course_code) if course_code else ''}
@@ -395,7 +403,7 @@ def quote_card(t: Tokens, clip_id: str, start: float, duration: float, *,
 
 def lower_third(t: Tokens, clip_id: str, start: float, duration: float, *,
                 primary: str, secondary: str = "", z: int = 30) -> Clip:
-    """Face template: a name or term strip, placed clear of the face and the captions."""
+    """A name or term strip: presenter identity or a term, clear of the caption band."""
     s = t.space["lowerThird"]
     body = f"""
   <div class="lt-card" id="{clip_id}-card">
@@ -409,39 +417,12 @@ def lower_third(t: Tokens, clip_id: str, start: float, duration: float, *,
 #{clip_id} {{ background:transparent; }}
 #{clip_id} .lt-card {{ position:absolute; left:{s['x']}px; top:{s['y']}px; max-width:{s['maxWidth']}px;
   display:flex; gap:20px; align-items:center; background:rgba(11,31,51,.92); color:#fff;
-  padding:{s['padding']}px; border-radius:{s['radius']}px; backdrop-filter:blur(6px); }}
+  padding:{s['padding']}px; border-radius:{s['radius']}px; }}
 #{clip_id} .lt-bar {{ width:6px; align-self:stretch; background:{t.accent}; border-radius:3px; }}
 #{clip_id} .lt-primary {{ {t.css_type('cardTitle')}; }}
 #{clip_id} .lt-secondary {{ {t.css_type('citation')}; color:rgba(255,255,255,.7); margin-top:6px; }}"""
     tl = [
         f"tl.from('#{clip_id}-card', {{opacity:0, x:-32, duration:{t.duration('base')}, ease:'{t.ease('entrance')}'}}, {start:.3f});",
-        f"tl.to('#{clip_id}-card', {{opacity:0, duration:{t.duration('quick')}, ease:'{t.ease('exit')}'}}, {start + duration - 0.35:.3f});",
-    ]
-    return Clip(_clip_open(clip_id, start, duration, z, "overlay") + body + "</section>", css, tl)
-
-
-def side_panel_evidence(t: Tokens, clip_id: str, start: float, duration: float, *,
-                        finding: str, citation: str, design: str = "", side: str = "right", z: int = 30) -> Clip:
-    """Face template: evidence beside the presenter, never over them."""
-    s = t.space["sidePanel"]
-    pos = "right:120px" if side == "right" else "left:120px"
-    body = f"""
-  <aside class="sp-card" id="{clip_id}-card">
-    <div class="sp-badge">{esc((design or 'evidence').replace('_', ' '))}</div>
-    <p class="sp-finding">{esc(finding)}</p>
-    <div class="sp-citation">{esc(citation)}</div>
-  </aside>"""
-    css = f"""
-#{clip_id} {{ background:transparent; }}
-#{clip_id} .sp-card {{ position:absolute; {pos}; top:180px; width:{s['width']}px; padding:{s['padding']}px;
-  background:{t.card}; border-radius:{s['radius']}px; box-shadow:{t.space['card']['shadow']};
-  border-top:8px solid {t.evidence_color(design)}; }}
-#{clip_id} .sp-badge {{ {t.css_type('label')}; color:{t.evidence_color(design)}; margin-bottom:20px; }}
-#{clip_id} .sp-finding {{ {t.css_type('body')}; color:{t.text}; margin:0; }}
-#{clip_id} .sp-citation {{ {t.css_type('citation')}; color:{t.muted}; margin-top:24px;
-  padding-top:18px; border-top:2px solid {t.rule}; }}"""
-    tl = [
-        f"tl.from('#{clip_id}-card', {{opacity:0, x:{28 if side == 'right' else -28}, duration:{t.duration('base')}, ease:'{t.ease('entrance')}'}}, {start:.3f});",
         f"tl.to('#{clip_id}-card', {{opacity:0, duration:{t.duration('quick')}, ease:'{t.ease('exit')}'}}, {start + duration - 0.35:.3f});",
     ]
     return Clip(_clip_open(clip_id, start, duration, z, "overlay") + body + "</section>", css, tl)
@@ -467,10 +448,9 @@ def key_takeaway(t: Tokens, clip_id: str, start: float, duration: float, *,
                  text: str, variant: str = "banner", z: int = 30) -> Clip:
     """One line worth remembering.
 
-    Three layouts, same words. `banner` is an overlay for the presenter template, where
-    the frame is already full. On the faceless page a banner leaves most of the screen
-    empty, so there the line is either a `statement` (centred, large) or a `panel`
-    (left-weighted card); consecutive cards alternate so they never look like a loop.
+    Three layouts, same words. A `banner` leaves most of the page empty, so the line is
+    normally a `statement` (centred, large) or a `panel` (left-weighted card); consecutive
+    cards alternate so they never look like a loop.
     """
     if variant not in ("banner", "statement", "panel"):
         raise ValueError("unknown key_takeaway variant %r" % variant)

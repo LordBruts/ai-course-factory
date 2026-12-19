@@ -236,5 +236,20 @@ class TestValidatorCatchesTampering(unittest.TestCase):
                             for p in validate_storyboard(self.sb, REFERENCES, self.approved)))
 
 
+class ApprovedBullets(unittest.TestCase):
+    """Takeaways are drawn as bullets on the takeaways page, so they are approved
+    on-screen text too. Leaving them out flagged a spoken takeaway as "claims to be a
+    slide bullet but is not one" (first YT Autopilot render)."""
+
+    def test_takeaways_count_as_approved_bullets(self):
+        import build
+        pkg = {"slides": [{"bullets": ["A", "B [1]"]}], "takeaways": ["Image quality is still yours."]}
+        self.assertEqual(build.approved_bullets(pkg), ["A", "B [1]", "Image quality is still yours."])
+
+    def test_no_takeaways(self):
+        import build
+        self.assertEqual(build.approved_bullets({"slides": []}), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

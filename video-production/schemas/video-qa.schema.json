@@ -9,7 +9,7 @@
     "status": { "type": "string", "enum": ["pass", "warn", "fail"] },
     "job_id": { "type": "string" },
     "version_id": { "type": "integer" },
-    "template": { "type": "string", "enum": ["faceless", "face"] },
+    "template": { "type": "string", "enum": ["faceless"] },
     "attempt": { "type": "integer" },
     "checks": {
       "type": "object",
@@ -33,7 +33,6 @@
         "caption_occlusion": { "type": "string" },
         "text_overflow": { "type": "string" },
         "overlay_timing": { "type": "string" },
-        "presenter_visible": { "type": "string" },
         "black_frames": { "type": "string" },
         "frozen_frames": { "type": "string" },
         "citations_supported": { "type": "string" },

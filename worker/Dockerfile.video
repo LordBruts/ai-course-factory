@@ -13,7 +13,9 @@
 #
 # The original gymramp-course-worker on 8100 is untouched; this listens on 8101.
 
-FROM node:22-bookworm-slim
+# Pinned to the exact multi-arch index Windows built from (node:22-bookworm-slim).
+# The index digest carries amd64 and arm64, so it builds natively on either.
+FROM node:22-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5
 
 # ── System layer: heavy and stable, kept in its own RUN so adding a Python or npm
 #    dependency later does not re-download ~150 apt packages on this machine's slow
@@ -40,14 +42,29 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
     CONTAINER=true \
     PUPPETEER_CACHE_DIR=/root/.cache/puppeteer
-RUN npx --yes @puppeteer/browsers install chrome-headless-shell@148.0.7778.167 \
-      --path /root/.cache/puppeteer \
-    && find /root/.cache/puppeteer/chrome-headless-shell -name "chrome-headless-shell" -type f
+#
+# Chrome for Testing publishes linux-arm64 builds only from 153 onward, so the
+# version follows the build architecture: 148.0.7778.167 on amd64 (what Windows
+# rendered with), 156.0.8078.47 on arm64. Pixel output differs between the two.
+# /usr/local/bin/chrome-headless-shell is a stable path for HYPERFRAMES_BROWSER_PATH
+# whichever build was installed.
+ARG TARGETARCH
+ARG CHS_VERSION_AMD64=148.0.7778.167
+ARG CHS_VERSION_ARM64=156.0.8078.47
+RUN set -e; \
+    case "$TARGETARCH" in arm64) V=$CHS_VERSION_ARM64 ;; *) V=$CHS_VERSION_AMD64 ;; esac; \
+    npx --yes @puppeteer/browsers@3.2.2 install chrome-headless-shell@$V \
+      --path /root/.cache/puppeteer; \
+    B=$(find /root/.cache/puppeteer/chrome-headless-shell -name chrome-headless-shell -type f); \
+    test -x "$B"; ln -sf "$B" /usr/local/bin/chrome-headless-shell; \
+    chrome-headless-shell --version
 
-# ── Node layer: the HyperFrames CLI, pinned by the lockfile written at build time.
+# ── Node layer: the HyperFrames CLI, installed exactly from the lockfile the
+#    Windows image resolved (it lists every platform's optional binaries, so
+#    sharp/esbuild/onnxruntime pick their linux-arm64 builds here).
 WORKDIR /opt/hyperframes
-COPY worker/video/package.json ./package.json
-RUN npm install --omit=dev --no-audit --no-fund \
+COPY worker/video/package.json worker/video/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund \
     && ln -sf /opt/hyperframes/node_modules/.bin/hyperframes /usr/local/bin/hyperframes
 
 # ── Python layer: the course renderer's dependencies plus video-use's.
@@ -56,11 +73,16 @@ ENV VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH
 RUN python3 -m venv /opt/venv
 COPY worker/requirements.txt /tmp/requirements.txt
 COPY worker/video/requirements-video.txt /tmp/requirements-video.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-video.txt
+# constraints-video.txt pins every transitive package to what the Windows image ran.
+COPY worker/video/constraints-video.txt /tmp/constraints-video.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/requirements-video.txt \
+      -c /tmp/constraints-video.txt
 
 # ── Application
 WORKDIR /app
 COPY worker/app.py /app/app.py
+# /video/jobs and its helpers (mounted when VIDEO_JOBS=1).
+COPY worker/video_jobs.py worker/video_package.py worker/video_narration.py worker/alignment.py worker/transcripts.py /app/
 COPY worker/video /app/video
 COPY video-production /app/video-production
 # video-use helpers ship as a sibling of SKILL.md; keep that shape.

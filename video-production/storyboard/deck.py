@@ -53,8 +53,11 @@ def full_deck(pkg: Dict[str, Any]) -> List[Dict[str, Any]]:
             "kind": "references",
             "title": "References" if len(pages) == 1 else "References (%d of %d)" % (p + 1, len(pages)),
             "bullets": [], "refs": [r.get("n") for r in chunk],
-            "notes": ("Every claim in this course is linked to the sources listed here. "
-                      "Review them in the course materials before your certification exam.")
+            # `references_notes` lets a non-course video (the YT Autopilot) close in its own
+            # words; a course package does not set it and keeps the original line.
+            "notes": (pkg.get("references_notes")
+                      or ("Every claim in this course is linked to the sources listed here. "
+                          "Review them in the course materials before your certification exam."))
                      if p == 0 else "References, continued.",
         })
     for i, entry in enumerate(deck):

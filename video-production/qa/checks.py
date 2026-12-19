@@ -181,8 +181,7 @@ def technical(r: Report, final: str, edl: Dict[str, Any], job: str, spec: Dict[s
     project_assets = os.path.join(job, "project", "assets")
     missing, changed = [], []
     for name, src in edl["sources"].items():
-        placed = (os.path.join(project_assets, "presenter.mp4") if name == "presenter"
-                  else os.path.join(project_assets, name.replace("audio_", "narration_") + ".mp3"))
+        placed = os.path.join(project_assets, name.replace("audio_", "narration_") + ".mp3")
         if not (os.path.exists(src) and os.path.exists(placed)):
             missing.append(name)
         elif sha256(src) != sha256(placed):
@@ -246,9 +245,8 @@ def editorial(r: Report, pkg: Dict[str, Any], edl: Dict[str, Any], srt: str,
         r.fail("no_duplicated_audio", "a narration source is placed twice or ranges overlap")
     else:
         r.set("no_duplicated_audio", "pass")
-    if edl.get("template") != "face":
-        r.set("cut_boundaries", "pass", "faceless template: approved narration is never cut")
-        r.set("audio_pops", "pass", "no cuts, so no cut points to fade")
+    r.set("cut_boundaries", "pass", "approved narration is never cut")
+    r.set("audio_pops", "pass", "no cuts, so no cut points to fade")
 
     cues = parse_srt(srt)
     r.metrics["caption_cue_count"] = len(cues)
@@ -373,8 +371,7 @@ def visual(r: Report, final: str, base: str, job: str, storyboard: Dict[str, Any
                auto_correctable=True)
     else:
         r.set("captions_visible", "pass", "caption present at %d sampled cues" % drawn)
-    if manifest.get("template") != "face":
-        r.set("presenter_visible", "skipped", "faceless template has no presenter")
+
 
 
 # `hyperframes check` finding codes -> the QA check they belong to.
@@ -425,131 +422,20 @@ def _band_differs(base: str, final: str, t: float) -> bool:
                                "-f", "rawvideo", "-"], capture_output=True, timeout=120)
         return proc.stdout
 
-    a, b = grab(base), grab(final)
+    return _caption_drawn(grab(base), grab(final))
+
+
+# Grey pixels of the 192x28 band that must change for a caption to count as drawn. With no
+# caption the count measured 0; short words on the dark title screen measured 34-43, under
+# the old 1% bar (54), which failed a video whose captions were plainly on screen
+# (ai-context-repeat-ctpa-v902-a1). An absolute floor well above zero keeps the check honest.
+CAPTION_MIN_PIXELS = 12
+
+
+def _caption_drawn(a: bytes, b: bytes) -> bool:
     if not a or len(a) != len(b):
         return False
-    diff = sum(1 for x, y in zip(a, b) if abs(x - y) > 24)
-    return diff / len(a) > 0.01
-
-
-def _gray(path: str, t: float, rect: Dict[str, float], size: Tuple[int, int] = (64, 64)) -> bytes:
-    crop = "crop=%d:%d:%d:%d,scale=%d:%d,format=gray" % (rect["w"], rect["h"], rect["x"], rect["y"], size[0], size[1])
-    proc = subprocess.run(["ffmpeg", "-v", "error", "-ss", "%.3f" % t, "-i", path, "-frames:v", "1",
-                           "-vf", crop, "-f", "rawvideo", "-"], capture_output=True, timeout=120)
-    return proc.stdout
-
-
-def face(r: Report, job: str, final: str, base: str, pkg: Dict[str, Any], qa_cfg: Dict[str, Any]) -> Dict[str, Any]:
-    """Checks only the presenter template needs: the takes, the cuts, loudness, the presenter."""
-    pdir = os.path.join(job, "presenter")
-
-    def load(name: str) -> Dict[str, Any]:
-        with open(os.path.join(pdir, name), encoding="utf-8") as fh:
-            return json.load(fh)
-
-    pedl, edit, ingest = load("edl.json"), load("edit.json"), load("ingest.json")
-    summary = pedl["summary"]
-    r.metrics["takes"] = summary
-    missing = [t for t in pedl["takes"] if t["status"] == "missing"]
-    weak = [t for t in pedl["takes"] if t["status"] == "weak"]
-    omitted = [t for t in pedl["takes"] if t["status"] == "omitted"]
-    if missing:
-        r.fail("takes_complete", "sentences not found in the recording: %s"
-               % "; ".join(t["text"][:70] for t in missing))
-    for t in omitted:
-        r.warn("takes_complete", "not said in the recording (short, no claim): \"%s\"" % t["text"])
-    for t in weak:
-        r.warn("takes_complete", "no clean take: \"%s\" was read as \"%s\""
-               % (t["text"], (t.get("chosen") or {}).get("text", "")))
-    r.set("takes_complete", "pass", "%d of %d sentences have a clean take; %d retakes dropped"
-          % (summary["ok"], summary["sentences"], summary["retakes_dropped"]))
-
-    # Per-section fidelity: a good overall score can hide one badly read section.
-    from deck import to_slides  # noqa: E402
-    kept, _ = video_deck(pkg)
-    slides = to_slides(kept)
-    per_slide = {e["deck_position"]: e for e in load("slides.json")["slides"]}
-    threshold = float(qa_cfg.get("transcript_match_threshold", 0.92))
-    low, scores = [], {}
-    for i, sl in enumerate(slides):
-        approved = _tokens(sl.get("notes") or "")
-        # One string, not one call per word: a spoken number is several words ("six
-        # hundred and fifty"), and collapse_numbers can only fold them into #650 when it
-        # sees them together. Per-word tokenising scored every reading as a misreading.
-        heard_t = _tokens(" ".join(w["text"] for w in per_slide.get(i, {}).get("words", [])))
-        sm = difflib.SequenceMatcher(None, approved, heard_t, autojunk=False)
-        score = sm.ratio() if approved else 1.0
-        scores[sl.get("title") or str(i)] = round(score, 3)
-        if score < threshold:
-            diffs = [" ".join(approved[a:b]) + " -> " + " ".join(heard_t[c:d])
-                     for op, a, b, c, d in sm.get_opcodes() if op != "equal"][:4]
-            low.append("%s %.1f%% (%s)" % (sl.get("title"), 100 * score, "; ".join(diffs)))
-    r.metrics["section_similarity"] = scores
-    if low:
-        r.fail("sections_match_script", "sections below %.0f%%: %s" % (100 * threshold, " | ".join(low)))
-    else:
-        r.set("sections_match_script", "pass", "every section at or above %.0f%% (lowest %.1f%%)"
-              % (100 * threshold, 100 * min(scores.values())))
-
-    # Cuts: every boundary in a gap between heard words.
-    offset = ingest["scribe_trim_offset"]
-    heard = sorted((float(w["start"]) + offset, float(w.get("end", w["start"])) + offset)
-                   for w in load("scribe.json").get("words", []) if w.get("type") == "word")
-    tol = 1.0 / pedl["fps"]
-    inside = []
-    for rng in pedl["ranges"]:
-        for edge in (rng["src_start"], rng["src_end"]):
-            if any(a + tol < edge < z - tol for a, z in heard):
-                inside.append("%.2fs" % edge)
-    if inside:
-        r.fail("cut_boundaries", "cuts inside a word at %s" % ", ".join(inside[:8]))
-    else:
-        r.set("cut_boundaries", "pass", "%d cuts, all between words" % max(0, len(pedl["ranges"]) - 1))
-    drift = abs(edit["audio_duration"] - edit["video_duration"])
-    r.metrics["av_drift_seconds"] = round(drift, 3)
-    if edit["frames"] != edit["expected_frames"] or drift > 1.5 / pedl["fps"]:
-        r.fail("audio_pops", "edit does not match its plan (frames %s/%s, audio/video differ by %.3fs)"
-               % (edit["frames"], edit["expected_frames"], drift))
-    else:
-        r.set("audio_pops", "pass", "20 ms fades at all %d joints; audio and video within %.0f ms"
-              % (len(pedl["ranges"]), 1000 * drift))
-
-    # Loudness of the delivered file.
-    log = _filter_log(final, None, "ebur128=peak=true", timeout=900)
-    lufs_found = re.findall(r"I:\s+(-?[\d.]+) LUFS", log)
-    peaks = re.findall(r"Peak:\s+(-?[\d.]+) dBFS", log)
-    if lufs_found:
-        lufs = float(lufs_found[-1])
-        r.metrics["integrated_lufs"] = lufs
-        r.metrics["true_peak_dbfs"] = float(peaks[-1]) if peaks else None
-        if abs(lufs + 16) > 1.5:
-            r.fail("loudness", "integrated loudness %.1f LUFS, target -16 +/-1.5" % lufs, auto_correctable=True)
-        else:
-            r.set("loudness", "pass", "%.1f LUFS integrated, true peak %s dBFS" % (lufs, peaks[-1] if peaks else "?"))
-    else:
-        r.warn("loudness", "ebur128 produced no summary")
-
-    # The presenter is on screen and moving on every page.
-    with open(os.path.join(job, "project", "composition.manifest.json"), encoding="utf-8") as fh:
-        manifest = json.load(fh)
-    dead = []
-    for lm in manifest["layout_modes"]:
-        win = lm["presenter"]["window"]
-        t = lm["start"] + (lm["end"] - lm["start"]) * 0.5
-        a, b = _gray(base, t, win), _gray(base, t + 0.5, win)
-        if not a or len(a) != len(b):
-            dead.append("%s: no frame" % lm["board_id"])
-            continue
-        luma = sum(a) / len(a)
-        moved = sum(1 for x, y in zip(a, b) if abs(x - y) > 3) / len(a)
-        if luma < 16 or moved == 0:
-            dead.append("%s (%s): luma %.0f, moving %.1f%%" % (lm["board_id"], lm["mode"], luma, 100 * moved))
-    if dead:
-        r.fail("presenter_visible", "presenter black or frozen: %s" % "; ".join(dead))
-    else:
-        r.set("presenter_visible", "pass", "visible and moving on all %d pages (%s)"
-              % (len(manifest["layout_modes"]), ", ".join(sorted({x["mode"] for x in manifest["layout_modes"]}))))
-    return pedl
+    return sum(1 for x, y in zip(a, b) if abs(x - y) > 24) >= CAPTION_MIN_PIXELS
 
 
 def content(r: Report, pkg: Dict[str, Any], storyboard: Dict[str, Any]) -> None:
@@ -598,11 +484,10 @@ def write_markdown(path: str, qa: Dict[str, Any], notes: Dict[str, str]) -> None
     families = {
         "Technical": ["container_valid", "video_stream", "audio_stream", "duration_matches_edl",
                       "frame_rate", "resolution", "assets_present"],
-        "Editorial": ["narration_matches_script", "sections_match_script", "takes_complete",
-                      "captions_match_narration", "no_clipped_sentences",
-                      "no_duplicated_audio", "cut_boundaries", "audio_pops", "loudness"],
+        "Editorial": ["narration_matches_script", "captions_match_narration", "no_clipped_sentences",
+                      "no_duplicated_audio", "cut_boundaries", "audio_pops"],
         "Visual": ["captions_visible", "caption_occlusion", "text_overflow", "text_contrast", "overlay_timing",
-                   "presenter_visible", "black_frames", "frozen_frames"],
+                   "black_frames", "frozen_frames"],
         "Content": ["citations_supported", "no_new_claims", "approved_wording_intact"],
     }
     mark = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "skipped": "skipped"}
@@ -631,16 +516,6 @@ def write_markdown(path: str, qa: Dict[str, Any], notes: Dict[str, str]) -> None
             lines.append("| %s | %s | %s |" % (n, mark.get(qa["checks"].get(n, "skipped")),
                                                notes.get(n, "").replace("|", "/")))
         lines.append("")
-    if qa.get("takes"):
-        lines += ["## Takes kept from the recording", "",
-                  "| # | Sentence | Kept take (source time) | Match | Retakes dropped |", "|---|---|---|---|---|"]
-        for n, t in enumerate(qa["takes"], 1):
-            c = t.get("chosen") or {}
-            lines.append("| %d | %s | %s | %s | %d |" % (
-                n, t["text"][:80].replace("|", "/"),
-                ("%.2f-%.2fs" % (c["start"], c["end"])) if c else "**missing**",
-                ("%.0f%%" % (100 * c["score"])) if c else "-", len(t.get("rejected") or [])))
-        lines.append("")
     if qa.get("corrections_applied"):
         lines += ["## Corrections from earlier attempts", "", "| Attempt | Check | Action |", "|---|---|---|"]
         lines += ["| %s | %s | %s |" % (c.get("attempt"), c.get("check"), c.get("action")) for c in qa["corrections_applied"]]
@@ -655,11 +530,6 @@ def write_markdown(path: str, qa: Dict[str, Any], notes: Dict[str, str]) -> None
     scope = ("Narration fidelity is measured on the cached Scribe transcripts of the exact audio files "
              "placed in the render; the files' SHA-256 hashes are checked against the approved sources. "
              "The rendered mix itself is not re-transcribed, which would be a second paid call.")
-    if qa.get("template") == "face":
-        scope = ("Delivery fidelity is measured on the one Scribe transcript of the presenter recording, "
-                 "restricted to the words inside the kept takes and remapped to the edit; the edit placed "
-                 "in the render is checked by SHA-256. The rendered mix is not re-transcribed, which would "
-                 "be a second paid call.")
     lines += ["## Scope of these checks", "", scope, ""]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
@@ -678,7 +548,8 @@ def run(job: str, package_path: str, attempt: int = 1,
     os.makedirs(os.path.join(job, "qa"), exist_ok=True)
 
     qa_cfg = dict(cfg.get("qa", {}))
-    with open(os.path.join(_VP, "brand", "spacing.json"), encoding="utf-8") as fh:
+    brand_dir = os.environ.get("VP_BRAND_DIR") or os.path.join(_VP, "brand")
+    with open(os.path.join(brand_dir, "spacing.json"), encoding="utf-8") as fh:
         spacing = json.load(fh)
     zone = spacing["captionZone"]
     qa_cfg["_caption_band_fraction"] = 1 - (zone["bottom"] + zone["height"]) / float(spacing["canvas"]["height"])
@@ -696,7 +567,6 @@ def run(job: str, package_path: str, attempt: int = 1,
               float(qa_cfg.get("transcript_match_threshold", 0.92)))
     visual(r, final, base, job, storyboard, qa_cfg, max_hold)
     content(r, pkg, storyboard)
-    pedl = face(r, job, final, base, pkg, qa_cfg) if storyboard.get("template") == "face" else None
 
     qa = {
         "status": r.status,
@@ -710,7 +580,6 @@ def run(job: str, package_path: str, attempt: int = 1,
         "errors": r.errors,
         "advisories": r.advisories,
         "corrections_applied": corrections or [],
-        "takes": pedl["takes"] if pedl else None,
         "generated_at": _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"),
     }
     with open(os.path.join(job, "qa", "video_qa.json"), "w", encoding="utf-8") as fh:

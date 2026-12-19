@@ -262,8 +262,8 @@ def node_row(t: Tokens, bid: str, spec: Dict[str, Any], width: float, link: Opti
         grid = (n >= 4 and width < 1100)
         cols = 2 if grid else n
         cell_w, circle, label_px, word_px = arrange(cols, grid)
-        # A word wider than its cell spills into the next one. Narrow pages (the face
-        # template's panels) fall back to two columns, then to a list.
+        # A word wider than its cell spills into the next one, so a narrow page falls back
+        # to two columns, then to a list.
         for fewer in (2, 1):
             if word_px < 24 and cols > fewer:
                 cols, grid = fewer, True

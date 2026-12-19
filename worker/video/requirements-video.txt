@@ -4,7 +4,7 @@ fastapi==0.118.0
 uvicorn[standard]==0.37.0
 httpx==0.28.1
 pydantic==2.11.7
-edge-tts==7.2.8          # <=7.0.0 dies with a 403 on the WebSocket handshake
+edge-tts==7.3.1          # <=7.0.0 dies with a 403 on the WebSocket handshake
 requests==2.32.4
 # video-use helper dependencies (librosa powers the waveform used for cut inspection)
 librosa==0.11.0

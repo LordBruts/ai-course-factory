@@ -14,7 +14,7 @@ ALTER TABLE course_versions ADD COLUMN IF NOT EXISTS video_render_id bigint;
 
 DO $$ BEGIN
   ALTER TABLE course_versions ADD CONSTRAINT course_versions_video_template_ck
-    CHECK (video_template IN ('not_selected', 'faceless', 'face'));
+    CHECK (video_template IN ('not_selected', 'faceless'));
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 -- ----------------------------------------------------------- video_renders ---
@@ -23,14 +23,13 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE TABLE IF NOT EXISTS video_renders (
   id                bigserial PRIMARY KEY,
   version_id        bigint NOT NULL REFERENCES course_versions(id) ON DELETE CASCADE,
-  template          text NOT NULL CHECK (template IN ('faceless', 'face')),
+  template          text NOT NULL CHECK (template IN ('faceless')),
   video_version     int  NOT NULL,                   -- 1, 2, 3 … per (version_id, template)
   job_id            text,                            -- worker job id
   status            text NOT NULL DEFAULT 'queued',
   stage             text,                            -- queued|preparing|transcribing|storyboarding|
                                                      -- generating_assets|composing|rendering|quality_check
   source_version    text,                            -- hash of the approved package the render was built from
-  presenter_source  jsonb,                           -- PresenterVideoSource (face template only)
   storyboard_id     bigint,
   duration_seconds  numeric,
   width             int,
@@ -43,7 +42,7 @@ CREATE TABLE IF NOT EXISTS video_renders (
   failure_stage     text,
   failure_reason    text,
   retryable         boolean,
-  cost              jsonb,                           -- { scribe_seconds, tts_characters, llm_calls, heygen_credits }
+  cost              jsonb,                           -- { scribe_seconds, tts_characters, llm_calls }
   rendered_at       timestamptz,
   approved_at       timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
@@ -64,7 +63,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE TABLE IF NOT EXISTS storyboards (
   id              bigserial PRIMARY KEY,
   version_id      bigint NOT NULL REFERENCES course_versions(id) ON DELETE CASCADE,
-  template        text NOT NULL CHECK (template IN ('faceless', 'face')),
+  template        text NOT NULL CHECK (template IN ('faceless')),
   content_hash    text NOT NULL,                    -- narration + template + rules version + prompt version
   segments        jsonb NOT NULL,                   -- Storyboard.segments[]
   decided_by      text NOT NULL DEFAULT 'rules',    -- rules | rules+llm | agent
@@ -83,8 +82,8 @@ CREATE TABLE IF NOT EXISTS video_assets (
   version_id    bigint REFERENCES course_versions(id) ON DELETE CASCADE,
   render_id     bigint REFERENCES video_renders(id) ON DELETE SET NULL,
   segment_id    text,
-  type          text NOT NULL,                      -- scene | b_roll | image | icon | chart | presenter | audio
-  source        text NOT NULL,                      -- hyperframes | heygen | human_upload | generated | library
+  type          text NOT NULL,                      -- scene | b_roll | image | icon | chart | audio
+  source        text NOT NULL,                      -- hyperframes | human_upload | generated | library
   license       text NOT NULL DEFAULT 'internal',
   path          text,
   url           text,
@@ -104,7 +103,7 @@ CREATE INDEX IF NOT EXISTS video_assets_render_idx ON video_assets (render_id);
 CREATE TABLE IF NOT EXISTS video_transcripts (
   id           bigserial PRIMARY KEY,
   audio_hash   text NOT NULL UNIQUE,
-  source_kind  text NOT NULL,                       -- narration | presenter
+  source_kind  text NOT NULL,                       -- narration
   provider     text NOT NULL DEFAULT 'elevenlabs_scribe',
   duration_seconds numeric,
   words        jsonb NOT NULL,                      -- [{ word, start, end, speaker }]

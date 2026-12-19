@@ -50,7 +50,8 @@ def _video_use_helpers() -> str:
 def _brand() -> Dict[str, Any]:
     out = {}
     for name in ("colors", "typography", "spacing"):
-        with open(os.path.join(_VP, "brand", name + ".json"), encoding="utf-8") as fh:
+        brand_dir = os.environ.get("VP_BRAND_DIR") or os.path.join(_VP, "brand")
+        with open(os.path.join(brand_dir, name + ".json"), encoding="utf-8") as fh:
             out[name] = json.load(fh)
     return out
 
@@ -129,35 +130,6 @@ def build_edl(storyboard: Dict[str, Any], source_dir: str, base_render: str) -> 
     }
 
 
-def build_edl_face(storyboard: Dict[str, Any], job: str, base_render: str) -> Dict[str, Any]:
-    """The face template: one source, the presenter edit, played whole.
-
-    The cutting already happened in presenter/edit.py (its plan is presenter/edl.json,
-    copied beside this one); on the output timeline the edit is a single range, and its
-    transcript is the kept words remapped to that timeline.
-    """
-    pdir = os.path.join(job, "presenter")
-    with open(os.path.join(pdir, "edit.json"), encoding="utf-8") as fh:
-        edit = json.load(fh)
-    total = round(min(edit["video_duration"], edit["audio_duration"]) or edit["duration"], 3)
-    return {
-        "version": 1,
-        "template": "face",
-        "sources": {"presenter": os.path.join(pdir, "edit.mp4")},
-        "ranges": [{"source": "presenter", "start": 0.0, "end": total, "output_start": 0.0,
-                    "beat_ids": [s["segment_id"] for s in storyboard.get("segments", [])],
-                    "note": "presenter edit",
-                    "reason": "Kept takes of the presenter recording, cut in presenter/edit.py "
-                              "(plan: presenter_edl.json)."}],
-        "overlays": [],
-        "base_render": base_render,
-        "subtitles": "master.srt",
-        "total_seconds": total,
-        "presenter_edl": "presenter_edl.json",
-        "dropped_narration": storyboard.get("dropped_narration", []),
-    }
-
-
 def build_srt(edl: Dict[str, Any], edit_dir: str) -> str:
     sys.path.insert(0, _video_use_helpers())
     import render as video_use_render  # noqa: E402  (video-use/helpers/render.py)
@@ -212,14 +184,7 @@ def main() -> int:
         storyboard = json.load(fh)
 
     os.makedirs(os.path.join(edit_dir, "transcripts"), exist_ok=True)
-    if storyboard.get("template") == "face":
-        import shutil
-        edl = build_edl_face(storyboard, job, args.base)
-        shutil.copyfile(os.path.join(job, "presenter", "transcript.json"),
-                        os.path.join(edit_dir, "transcripts", "presenter.json"))
-        shutil.copyfile(os.path.join(job, "presenter", "edl.json"), os.path.join(edit_dir, "presenter_edl.json"))
-    else:
-        edl = build_edl(storyboard, os.path.join(job, "source"), args.base)
+    edl = build_edl(storyboard, os.path.join(job, "source"), args.base)
     with open(os.path.join(edit_dir, "edl.json"), "w", encoding="utf-8") as fh:
         json.dump(edl, fh, indent=2)
     srt = build_srt(edl, edit_dir)

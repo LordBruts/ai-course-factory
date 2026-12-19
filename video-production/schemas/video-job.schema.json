@@ -9,7 +9,7 @@
     "job_id": { "type": "string" },
     "version_id": { "type": "integer" },
     "course_slug": { "type": "string" },
-    "template": { "type": "string", "enum": ["faceless", "face"] },
+    "template": { "type": "string", "enum": ["faceless"] },
     "video_version": { "type": "integer", "minimum": 1 },
     "status": { "type": "string", "enum": ["queued", "running", "done", "failed", "needs_manual_review"] },
     "stage": {
@@ -51,8 +51,7 @@
       "properties": {
         "scribe_seconds": { "type": "number" },
         "tts_characters": { "type": "integer" },
-        "llm_calls": { "type": "integer" },
-        "heygen_credits": { "type": "number" }
+        "llm_calls": { "type": "integer" }
       }
     },
     "qa_passed": { "type": ["boolean", "null"] },

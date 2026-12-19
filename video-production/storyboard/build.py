@@ -37,6 +37,13 @@ def content_hash(*parts: str) -> str:
     return h.hexdigest()[:16]
 
 
+def approved_bullets(pkg) -> list:
+    """Every bullet the package draws on screen: slide bullets AND the takeaways, which
+    the takeaways page shows as bullets."""
+    return ([b for sl in (pkg.get("slides") or []) for b in (sl.get("bullets") or [])]
+            + list(pkg.get("takeaways") or []))
+
+
 def load_transcripts(directory: str | None, count: int):
     """Word-level transcripts, one JSON per audio index, as video-use writes them."""
     if not directory or not os.path.isdir(directory):
@@ -64,14 +71,14 @@ def _timing_source(beats, durations) -> str:
     return "audio_durations" if durations else "estimate"
 
 
+TEMPLATE = "faceless"      # the only video template
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--package", required=True)
     ap.add_argument("--durations", help="JSON: {audio_index: seconds}")
     ap.add_argument("--transcripts", help="directory of word-level transcripts")
-    ap.add_argument("--words", help="presenter slides.json (presenter/takes.py): one edited recording, "
-                                    "word timings per slide; replaces --durations and --transcripts")
-    ap.add_argument("--template", default="faceless", choices=["faceless", "face"])
     ap.add_argument("--layout", default="boards", choices=["boards", "beats"],
                     help="boards: pages that build up (default); beats: one visual per sentence")
     ap.add_argument("--config", default=os.path.join(_HERE, "..", "config", "video.config.json"))
@@ -96,14 +103,8 @@ def main() -> int:
     durations = {i: raw_durations[s["audio_index"]]
                  for i, s in enumerate(slides) if s.get("audio_index") in raw_durations}
 
-    transcripts_by_audio = None if args.words else load_transcripts(args.transcripts, count=32)
+    transcripts_by_audio = load_transcripts(args.transcripts, count=32)
     transcripts = None
-    if args.words:
-        # The face template: timing comes from the presenter's kept takes, slide by slide.
-        with open(args.words, encoding="utf-8") as fh:
-            per_slide = {e["deck_position"]: e for e in json.load(fh)["slides"]}
-        durations = {i: per_slide[i]["seconds"] for i in range(len(slides)) if i in per_slide}
-        transcripts = {i: per_slide[i]["words"] for i in range(len(slides)) if i in per_slide}
     if transcripts_by_audio:
         transcripts = {i: transcripts_by_audio[s["audio_index"]]
                        for i, s in enumerate(slides)
@@ -115,34 +116,37 @@ def main() -> int:
         return 2
     sections = sections_from_beats(beats, slides)
     storyboard = build_storyboard(beats, pkg.get("references") or [], sections,
-                                  template=args.template, config=config)
+                                  template=TEMPLATE, config=config)
 
     storyboard.update({
         "version_id": pkg.get("version_id"),
         "course_slug": pkg.get("course_slug"),
-        "content_hash": content_hash(video_script(kept), args.template,
+        "content_hash": content_hash(video_script(kept), TEMPLATE,
                                      str(config.get("storyboard", {}).get("rules_version", 1))),
         "narration_plan": [{"deck_position": i, "audio_index": s.get("audio_index"),
                             "kind": s.get("kind"), "title": s.get("title"),
                             "seconds": durations.get(i)}
                            for i, s in enumerate(slides)],
         "dropped_narration": dropped,
+        # Who presents the course, if the package says: the composition draws a name strip
+        # early on. Absent, and nothing is drawn.
+        **({"presenter": pkg["presenter"]} if pkg.get("presenter", {}).get("name") else {}),
         # Report what actually placed the beats, not what was supplied: a transcript
         # that failed to align must not be advertised as transcript timing.
-        "timing_source": ("presenter_" if args.words else "") + _timing_source(beats, durations),
+        "timing_source": _timing_source(beats, durations),
         "timing_coverage": round(sum(1 for b in beats if b.timing == "transcript") / len(beats), 3),
     })
 
-    approved_bullets = [b for sl in (pkg.get("slides") or []) for b in (sl.get("bullets") or [])]
+    bullets_ok = approved_bullets(pkg)
     problems = validate_storyboard(storyboard, pkg.get("references") or [],
-                                   approved_bullets=approved_bullets)
+                                   approved_bullets=bullets_ok)
 
     if args.layout == "boards":
         # Pages that build up, with a study gallery and infographics (storyboard/boards.py).
         storyboard["boards"] = plan_boards(storyboard, slides, pkg.get("references") or [],
                                            course_title=pkg.get("title") or "")
         approved = " ".join([video_script(kept), pkg.get("title") or ""] + [s["title"] for s in slides])
-        problems += validate_boards(storyboard["boards"], approved, approved_bullets, pkg.get("references") or [])
+        problems += validate_boards(storyboard["boards"], approved, bullets_ok, pkg.get("references") or [])
         gaps = pace_gaps(storyboard["boards"], float(config.get("storyboard", {}).get("max_scene_seconds", 14)))
         problems += ["nothing changes on screen for %.1fs from %.1fs" % (g["seconds"], g["from"]) for g in gaps]
     if problems:

@@ -9,7 +9,7 @@
   "properties": {
     "version_id": { "type": "integer" },
     "course_slug": { "type": "string" },
-    "template": { "type": "string", "enum": ["faceless", "face"] },
+    "template": { "type": "string", "enum": ["faceless"] },
     "content_hash": { "type": "string" },
     "decided_by": { "type": "string", "enum": ["rules", "rules+llm", "agent"] },
     "model": { "type": ["string", "null"] },

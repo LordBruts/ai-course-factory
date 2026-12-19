@@ -143,6 +143,36 @@ def _props_for(seg: Dict[str, Any]) -> Dict[str, Any]:
     raise CompositionError("no prop mapping for component %r" % component)
 
 
+NAME_CARD = {"at": 2.5, "seconds": 4.0}     # into the opening board, and how long it holds
+
+
+def presenter_card(tokens: Tokens, storyboard: Dict[str, Any], boards: Sequence[Dict[str, Any]],
+                   index: int) -> Optional[Dict[str, Any]]:
+    """Who presents the course, as a strip that slides in early and leaves.
+
+    Drawn only when the course package names a presenter, so a course without one renders
+    exactly as it did before this existed. `lower_third` already places it clear of the
+    caption band (brand/spacing.json `lowerThird`) and animates it in and out.
+    """
+    who = storyboard.get("presenter") or {}
+    name = (who.get("name") or "").strip()
+    if not name:
+        return None
+    line = " · ".join(x for x in [(who.get("title") or "").strip(), (who.get("company") or "").strip()] if x)
+    opening_end = boards[0]["end"] if boards else float(storyboard.get("total_seconds") or 0)
+    start = NAME_CARD["at"]
+    # Never outlive the opening page, and never start after it.
+    duration = max(1.5, min(NAME_CARD["seconds"], opening_end - start - 0.3))
+    if start + 1.5 > opening_end:
+        return None
+    clip = REGISTRY["LowerThird"](tokens, "sc-presenter", start, duration, z=40,
+                                  primary=name, secondary=line)
+    return {"clip": clip,
+            "used": {"segment_id": None, "component": "LowerThird", "clip_id": "sc-presenter",
+                     "start": round(start, 3), "duration": round(duration, 3),
+                     "visual_type": "presenter_name", "reason": "course package names a presenter"}}
+
+
 def build_composition(storyboard: Dict[str, Any],
                       out_dir: str,
                       *,
@@ -198,8 +228,8 @@ def build_composition(storyboard: Dict[str, Any],
     layout: List[Dict[str, Any]] = []
     extra_css = ""
     if boards:
-        # Boards: pages that build up (templates/motion/board.py). The per-beat clip path
-        # below stays for the presenter template's overlays.
+        # Boards: pages that build up (templates/motion/board.py). The per-beat clip
+        # path below is the older beat layout, still selectable with --layout beats.
         from board import LayoutError, check_layout, render_boards  # noqa: E402
         from infographic_boxes import base_css  # noqa: E402
         try:
@@ -216,6 +246,10 @@ def build_composition(storyboard: Dict[str, Any],
                              "clip_id": e["element_id"], "start": e["enter_at"],
                              "duration": round(b["end"] - e["enter_at"], 3), "board_id": b["board_id"],
                              "dock_at": e.get("dock_at")})
+    name_card = presenter_card(tokens, storyboard, boards, len(clips))
+    if name_card:
+        clips.append(name_card["clip"])
+        used.append(name_card["used"])
     takeaways = 0
     for i, seg in enumerate([] if boards else _hold_until_next(visuals, total)):
         if seg.get("component") == "KeyTakeaway" and not (seg.get("props") or {}).get("variant"):

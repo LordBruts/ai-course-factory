@@ -47,60 +47,20 @@ def narration_items(storyboard: dict, audio_dir: str) -> list:
     return items
 
 
-def build_face(storyboard: dict, args) -> int:
-    sys.path.insert(0, os.path.join(_VP, "templates", "face"))
-    from face_composition import build_face_composition  # noqa: E402
-    if not args.presenter_dir:
-        raise SystemExit("--presenter-dir is required for the face template")
-    pdir = args.presenter_dir
-
-    def load(name: str) -> dict:
-        with open(os.path.join(pdir, name), encoding="utf-8") as fh:
-            return json.load(fh)
-
-    edit = load("edit.json")
-    manifest = build_face_composition(
-        storyboard, args.out, presenter_video=os.path.join(pdir, "edit.mp4"),
-        edl=load("edl.json"), framing=load("ingest.json")["framing"],
-        # The picture runs exactly as long as the edited presenter video.
-        total_seconds=min(edit["video_duration"], edit["audio_duration"]) or edit["duration"],
-        width=args.width, height=args.height, fps=args.fps,
-        font_dir=args.fonts if os.path.isdir(args.fonts) else None,
-        course_title=args.title or storyboard.get("course_slug", ""),
-        # The presenter is composited in afterwards (rendering/composite.py); in the page
-        # he costs ~8x the capture time and stalls the render on this host.
-        presenter_layer=args.presenter_layer)
-    print("project: %s (face)" % args.out)
-    print("  %.1fs · %d board elements · %d presenter moves · %d punch-ins"
-          % (manifest["duration"], len(manifest["clips"]), len(manifest["transitions"]), len(manifest["punch_ins"])))
-    for m in manifest["layout_modes"]:
-        print("    %s %-6s %6.1fs-%6.1fs" % (m["board_id"], m["mode"], m["start"], m["end"]))
-    return 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--storyboard", required=True)
-    ap.add_argument("--audio-dir", help="approved narration files (faceless)")
-    ap.add_argument("--presenter-dir", help="<job>/presenter: edit.mp4, edl.json, ingest.json (face)")
+    ap.add_argument("--audio-dir", required=True, help="approved narration files")
     ap.add_argument("--out", required=True)
     ap.add_argument("--fonts", default="/usr/share/fonts/truetype/montserrat")
     ap.add_argument("--title", default="")
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
-    ap.add_argument("--presenter-layer", action="store_true",
-                    help="face: put the presenter video in the page (slow; renders in Chrome) "
-                         "instead of compositing it afterwards")
     args = ap.parse_args()
 
     with open(args.storyboard, encoding="utf-8") as fh:
         storyboard = json.load(fh)
-
-    if storyboard.get("template") == "face":
-        return build_face(storyboard, args)
-    if not args.audio_dir:
-        raise SystemExit("--audio-dir is required for the faceless template")
 
     audio = narration_items(storyboard, args.audio_dir)
     total_audio = sum(a["seconds"] for a in audio) if audio else None

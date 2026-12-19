@@ -127,8 +127,18 @@
         "voice": { "type": "string", "description": "ElevenLabs voice id; only used when narration must be synthesised." }
       }
     },
-    "video_template": { "type": "string", "enum": ["faceless", "face", "not_selected"] },
-    "presenter_source": { "$ref": "presenter-video-source.schema.json" },
+    "video_template": { "type": "string", "enum": ["faceless", "not_selected"] },
+    "presenter": {
+      "type": "object",
+      "_comment": "Who presents the course, shown as a name strip early in the video. Omit it and no strip is drawn.",
+      "properties": {
+        "name": { "type": "string" },
+        "title": { "type": "string" },
+        "company": { "type": "string" }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
     "disclaimer": { "type": "string" }
   }
 }

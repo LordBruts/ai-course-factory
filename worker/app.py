@@ -749,3 +749,10 @@ def _rehydrate() -> None:
 
 
 _rehydrate()
+
+# The HyperFrame video job API (video_jobs.py). Only the video image sets VIDEO_JOBS=1;
+# the course worker on 8100 never loads it.
+if os.environ.get("VIDEO_JOBS") == "1":
+    import video_jobs  # noqa: E402
+
+    app.include_router(video_jobs.router)

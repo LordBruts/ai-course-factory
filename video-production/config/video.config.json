@@ -19,17 +19,6 @@
     "emphasis": "keyword",
     "_comment": "Applied LAST, after every overlay, per video-use rule 1. The caption zone in brand/spacing.json is reserved so no overlay can be placed there."
   },
-  "editing": {
-    "transcription_provider": "elevenlabs_scribe",
-    "cache_transcripts": true,
-    "remove_fillers": true,
-    "filler_words": ["um", "uh", "erm", "you know", "like,", "sort of", "kind of"],
-    "max_silence_seconds": 0.9,
-    "cut_padding_ms": { "min": 30, "max": 200 },
-    "audio_fade_ms": 30,
-    "preserve_emphasis_pauses": true,
-    "_comment": "Educational speech is not over-edited: pauses that carry meaning are kept, and a cut never lands inside a word."
-  },
   "storyboard": {
     "decision_mode": "rules+llm",
     "_comment": "rules = deterministic only (free); rules+llm = one structured refinement call (default); agent = full Claude Code pass, requested per course.",
@@ -42,24 +31,6 @@
     "evidence_card_on_marker": true,
     "rules_version": 1,
     "prompt_version": 1
-  },
-  "face": {
-    "preferred_source": "heygen",
-    "fallback_source": "human",
-    "_comment": "HeyGen is the long-term primary; a user-supplied recording is the fallback and is what the current test uses. Both normalise to PresenterVideoSource.",
-    "heygen": {
-      "api_base": "https://api.heygen.com",
-      "avatar_id": null,
-      "voice_id": null,
-      "enabled": false,
-      "_comment": "enabled flips to true when HEYGEN_API_KEY exists in the worker environment."
-    },
-    "overlay_policy": {
-      "never_cover_presenter": true,
-      "max_simultaneous_overlays": 1,
-      "overlay_seconds": { "min": 2.5, "max": 8 },
-      "picture_in_picture_scale": 0.28
-    }
   },
   "narration": {
     "reuse_approved_audio": true,
@@ -81,7 +52,6 @@
     "caption_occlusion_tolerance_px": 8,
     "transcript_match_threshold": 0.92,
     "sample_frames_per_scene": 3,
-    "cut_boundary_window_seconds": 1.5,
     "_comment": "transcript_match_threshold compares the rendered narration against the APPROVED script. Below it, the render is held for manual review rather than shown to a reviewer."
   }
 }

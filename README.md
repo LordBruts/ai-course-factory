@@ -182,8 +182,8 @@ fixtures past GitHub's 100 MB hard limit, so they are fetched rather than commit
 
 | Vendored | Pinned at | Why pinned |
 |---|---|---|
-| [`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes) | `71b274bb` (v0.8.42, 2026-09-16) | Behaviour changes between releases. Several workarounds in `video-production/rendering/` are version-specific — the streaming-encode worker rule, the FFmpeg preflight retry, the staging-directory rescue. |
-| [`browser-use/video-use`](https://github.com/browser-use/video-use) | `9575612f` (2026-08-30) | Presenter-extraction helpers. |
+| [`heygen-com/hyperframes`](https://github.com/heygen-com/hyperframes) | `71b274bb` (v0.8.42, 2026-09-16) | Behaviour changes between releases. Several workarounds in `video-production/rendering/` are version-specific — the streaming-encode worker rule, the FFmpeg and Chrome preflight retries, the capture-stall budget. |
+| [`browser-use/video-use`](https://github.com/browser-use/video-use) | `9575612f` (2026-08-30) | Caption helpers: `build_master_srt` builds the subtitle track burned in by `editing/timeline.py`. |
 
 ```bash
 sh scripts/vendor.sh     # clones both at the pinned commits
@@ -215,10 +215,12 @@ sh scripts/vendor.sh
 
 # 1. database + role (password generated, never printed)
 PW=$(node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))")
-docker exec -i postgres-db psql -U postgres -c "CREATE ROLE gymramp LOGIN PASSWORD '$PW'"
-docker exec postgres-db psql -U postgres -c "CREATE DATABASE gymramp OWNER gymramp"
-docker exec -i postgres-db psql -U postgres -d gymramp -c "SET ROLE gymramp;" -f - < sql/schema.sql
-GYMRAMP_PG_PASSWORD="$PW" node scripts/create-credentials.js
+# this build has its own role, database and credential: gymramp_hf / "GymRamp HF Postgres"
+docker exec -i postgres-db psql -U postgres -c "CREATE ROLE gymramp_hf LOGIN PASSWORD '$PW'"
+docker exec postgres-db psql -U postgres -c "CREATE DATABASE gymramp_hf OWNER gymramp_hf"
+docker exec -i postgres-db psql -U postgres -d gymramp_hf -c "SET ROLE gymramp_hf;" -f - < sql/schema.sql
+GYMRAMP_PG_DB=gymramp_hf GYMRAMP_PG_USER=gymramp_hf GYMRAMP_PG_CRED_NAME="GymRamp HF Postgres" \
+  GYMRAMP_PG_PASSWORD="$PW" node scripts/create-credentials.js
 node scripts/create-credentials.js --triggers      # webhook token + form login -> config/secrets.local.env
 
 # 2. worker (needs the YT worker image to exist locally)

@@ -39,7 +39,6 @@ def probe(path: str) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--job", required=True)
-    ap.add_argument("--template", default="faceless")
     ap.add_argument("--note", default="")
     args = ap.parse_args()
     job = args.job
@@ -79,34 +78,6 @@ def main() -> int:
         "paid_calls": {"elevenlabs_tts": 0, "elevenlabs_scribe": "none in this run (transcripts cached)", "llm_calls": 0},
         "note": args.note,
     }
-    if args.template == "face":
-        pdir = os.path.join(job, "presenter")
-        ingest = load("presenter/ingest.json")
-        tr = load("presenter/transcribe.json")
-        edl = load("presenter/edl.json")
-        meta["presenter"] = {
-            "source": {"kind": "human_recording", "file": os.path.basename(ingest.get("source", "")),
-                       "sha256": ingest.get("source_sha256"), "probe": ingest.get("source_probe")},
-            "proxy": {"sha256": sha256(os.path.join(pdir, "proxy.mp4")), "probe": ingest.get("proxy_probe")},
-            "edit": {**load("presenter/edit.json"), "sha256": sha256(os.path.join(pdir, "edit.mp4"))},
-            "loudness_measured": ingest.get("loudness_measured"),
-            "framing": {k: v for k, v in (ingest.get("framing") or {}).items() if "strip" not in k},
-            "takes": edl.get("summary"),
-        }
-        checks = tr.get("balance_checks") or []
-        before = (tr.get("balance_before") or {}).get("character_count")
-        after = checks[-1]["character_count"] if checks else None
-        meta["narration_sources"] = {}
-        meta["paid_calls"] = {
-            "elevenlabs_tts": 0, "llm_calls": 0,
-            "elevenlabs_scribe": {"audio_seconds": tr.get("audio_seconds"), "model": tr.get("model"),
-                                  "estimated_credits": tr.get("estimated_credits"),
-                                  "balance_before": before, "balance_after": after,
-                                  "credits_debited": (after - before) if (before is not None and after is not None) else None,
-                                  "balance_read_at": checks[-1]["at"] if checks else None,
-                                  "cached_for_reuse": True},
-        }
-        meta["tools"]["transcription"] = "ElevenLabs Scribe v1 (one call, presenter recording)"
     with open(os.path.join(job, "render_metadata.json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2)
     print(json.dumps(meta["outputs"], indent=1))
