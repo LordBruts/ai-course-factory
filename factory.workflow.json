@@ -112,7 +112,7 @@
       ],
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"worker_url\": \"http://host.docker.internal:8100\",\n  \"review_channel\": \"gmail\",\n  \"reviewer_email\": \"iyushau3@gmail.com\",\n  \"slack_channel_id\": \"\",\n  \"storage_backend\": \"local\",\n  \"supabase_url\": \"\",\n  \"supabase_bucket\": \"course-assets\",\n  \"default_audience\": \"Fitness, wellness and recovery professionals (health clubs, recovery centres, boutique studios)\",\n  \"max_sources\": 20,\n  \"min_relevant_sources\": 3,\n  \"max_slides\": 16,\n  \"max_tts_chars\": 3000,\n  \"tts_provider\": \"elevenlabs\",\n  \"quiz_questions\": 10,\n  \"exam_questions\": 20,\n  \"exam_pass_mark\": 80,\n  \"auto_produce\": false\n}",
+        "jsonOutput": "{\n  \"worker_url\": \"http://host.docker.internal:8100\",\n  \"review_channel\": \"gmail\",\n  \"reviewer_email\": \"you@example.com\",\n  \"slack_channel_id\": \"\",\n  \"storage_backend\": \"local\",\n  \"supabase_url\": \"\",\n  \"supabase_bucket\": \"course-assets\",\n  \"default_audience\": \"Fitness, wellness and recovery professionals (health clubs, recovery centres, boutique studios)\",\n  \"max_sources\": 20,\n  \"min_relevant_sources\": 3,\n  \"max_slides\": 16,\n  \"max_tts_chars\": 3000,\n  \"tts_provider\": \"elevenlabs\",\n  \"quiz_questions\": 10,\n  \"exam_questions\": 20,\n  \"exam_pass_mark\": 80,\n  \"auto_produce\": false\n}",
         "options": {}
       },
       "id": "9455fc7b-dafc-5b48-883f-0da7a4754f06"

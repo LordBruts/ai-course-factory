@@ -493,7 +493,7 @@
   "config": {
     "worker_url": "http://host.docker.internal:8100",
     "review_channel": "gmail",
-    "reviewer_email": "iyushau3@gmail.com",
+    "reviewer_email": "you@example.com",
     "slack_channel_id": "",
     "storage_backend": "local",
     "supabase_url": "",

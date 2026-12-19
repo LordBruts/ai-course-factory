@@ -55,7 +55,7 @@
         0
       ],
       "parameters": {
-        "sendTo": "iyushau3@gmail.com",
+        "sendTo": "you@example.com",
         "subject": "={{ $json.subject }}",
         "emailType": "html",
         "message": "={{ $json.html }}",
